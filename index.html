@@ -1,0 +1,1293 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="コンパイラとは何かを初心者向けに解説。コンパイルの仕組み、歴史、セルフホスティング、ブートストラップについて学びます。">
+<title>コンパイラとは何か | プログラミングの仕組みを知ろう</title>
+
+<style>
+:root {
+    --primary: #3157a4;
+    --primary-dark: #203d79;
+    --accent: #e9a23b;
+    --bg: #f4f6fa;
+    --surface: #ffffff;
+    --text: #273247;
+    --muted: #68758a;
+    --border: #e1e6ef;
+    --code: #172235;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 85px;
+}
+
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family:
+        "Noto Sans JP",
+        "Yu Gothic",
+        "Meiryo",
+        sans-serif;
+    line-height: 1.85;
+}
+
+a {
+    color: var(--primary);
+    text-decoration: none;
+}
+
+a:hover {
+    text-decoration: underline;
+}
+
+header {
+    background: linear-gradient(135deg, #203d79, #426fc0);
+    color: white;
+    padding: 65px 20px 55px;
+}
+
+.header-inner {
+    max-width: 1050px;
+    margin: auto;
+}
+
+.eyebrow {
+    font-size: 0.85rem;
+    letter-spacing: 0.12em;
+    opacity: 0.8;
+}
+
+header h1 {
+    font-size: clamp(2rem, 5vw, 3.4rem);
+    line-height: 1.35;
+    margin: 15px 0;
+}
+
+header p {
+    max-width: 700px;
+    color: #e5edff;
+    font-size: 1.05rem;
+}
+
+.header-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 25px;
+}
+
+.header-tags span {
+    border: 1px solid #ffffff70;
+    border-radius: 30px;
+    padding: 5px 14px;
+    font-size: 0.85rem;
+}
+
+nav {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: #ffffffed;
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+}
+
+.nav-inner {
+    max-width: 1100px;
+    margin: auto;
+    display: flex;
+    gap: 5px;
+    padding: 10px 15px;
+    white-space: nowrap;
+}
+
+nav a {
+    padding: 7px 13px;
+    border-radius: 7px;
+    font-size: 0.85rem;
+    color: var(--text);
+}
+
+nav a:hover {
+    background: #edf1fa;
+    text-decoration: none;
+}
+
+.container {
+    max-width: 1050px;
+    margin: 35px auto;
+    padding: 0 18px;
+}
+
+.panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 13px;
+    padding: clamp(20px, 4vw, 36px);
+    margin-bottom: 25px;
+    box-shadow: 0 3px 12px #24395a08;
+}
+
+h2 {
+    font-size: 1.65rem;
+    border-bottom: 2px solid var(--border);
+    padding-bottom: 12px;
+    margin: 0 0 22px;
+}
+
+h2 .number {
+    color: var(--primary);
+    font-size: 0.9rem;
+    margin-right: 10px;
+}
+
+h3 {
+    font-size: 1.2rem;
+    margin-top: 30px;
+}
+
+p {
+    margin: 12px 0;
+}
+
+.lead {
+    font-size: 1.08rem;
+}
+
+.note {
+    background: #edf3ff;
+    border-left: 4px solid var(--primary);
+    padding: 15px 18px;
+    border-radius: 5px;
+    margin: 22px 0;
+}
+
+.warning {
+    background: #fff5e7;
+    border-left: 4px solid var(--accent);
+    padding: 15px 18px;
+    border-radius: 5px;
+    margin: 22px 0;
+}
+
+.small {
+    font-size: 0.85rem;
+    color: var(--muted);
+}
+
+strong {
+    color: #203d79;
+}
+
+.diagram {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin: 28px 0;
+}
+
+.diagram-box {
+    background: #edf2ff;
+    border: 2px solid #cbd8f5;
+    border-radius: 10px;
+    padding: 18px 22px;
+    text-align: center;
+    min-width: 135px;
+}
+
+.diagram-box.highlight {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: white;
+}
+
+.diagram-box.highlight strong {
+    color: white;
+}
+
+.diagram-box small {
+    display: block;
+    font-size: 0.78rem;
+    color: inherit;
+    opacity: 0.8;
+}
+
+.arrow {
+    color: var(--primary);
+    font-size: 1.7rem;
+    font-weight: bold;
+}
+
+.code {
+    background: var(--code);
+    color: #e6edfa;
+    border-radius: 9px;
+    padding: 20px;
+    overflow-x: auto;
+    font-family: Consolas, monospace;
+    font-size: 0.9rem;
+    line-height: 1.8;
+    margin: 15px 0;
+}
+
+.code .comment {
+    color: #92a3bd;
+}
+
+.code .keyword {
+    color: #86c6ff;
+}
+
+.steps {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
+    margin: 22px 0;
+}
+
+.step {
+    border: 1px solid var(--border);
+    background: #fafbfe;
+    border-radius: 9px;
+    padding: 16px;
+}
+
+.step-number {
+    color: var(--primary);
+    font-size: 0.8rem;
+    font-weight: bold;
+}
+
+.step h3 {
+    margin: 5px 0;
+    font-size: 1rem;
+}
+
+.timeline {
+    border-left: 3px solid #d6e0f5;
+    margin: 25px 0 25px 10px;
+    padding-left: 25px;
+}
+
+.timeline-item {
+    position: relative;
+    padding-bottom: 28px;
+}
+
+.timeline-item::before {
+    content: "";
+    position: absolute;
+    left: -33px;
+    top: 8px;
+    width: 12px;
+    height: 12px;
+    background: var(--primary);
+    border-radius: 50%;
+}
+
+.year {
+    display: inline-block;
+    color: var(--primary);
+    font-weight: bold;
+    font-size: 1.1rem;
+}
+
+.timeline-item h3 {
+    margin: 3px 0;
+}
+
+.history-diagram {
+    background: #f3f6fc;
+    border-radius: 10px;
+    padding: 20px;
+    margin: 20px 0;
+    text-align: center;
+}
+
+.history-row {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 12px 0;
+}
+
+.history-box {
+    background: white;
+    border: 1px solid #cbd7ed;
+    border-radius: 8px;
+    padding: 12px;
+    min-width: 125px;
+}
+
+.history-box.main {
+    background: #3157a4;
+    color: white;
+}
+
+.history-box.main strong {
+    color: white;
+}
+
+.history-arrow {
+    font-size: 1.3rem;
+    color: var(--primary);
+    font-weight: bold;
+}
+
+.interactive {
+    background: #f3f6fc;
+    border-radius: 10px;
+    padding: 20px;
+    margin: 22px 0;
+}
+
+button {
+    border: none;
+    background: var(--primary);
+    color: white;
+    padding: 11px 20px;
+    border-radius: 7px;
+    cursor: pointer;
+    font-size: 0.95rem;
+    font-weight: bold;
+    margin: 5px;
+}
+
+button:hover {
+    background: var(--primary-dark);
+}
+
+button.secondary {
+    background: #e5eaf4;
+    color: var(--text);
+}
+
+button.secondary:hover {
+    background: #d4ddec;
+}
+
+#bootContent {
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 20px;
+    margin-top: 15px;
+    min-height: 170px;
+}
+
+.boot-stage {
+    color: var(--primary);
+    font-weight: bold;
+    font-size: 0.85rem;
+}
+
+footer {
+    background: #202d43;
+    color: #dce5f4;
+    padding: 35px 20px;
+    margin-top: 50px;
+}
+
+.footer-inner {
+    max-width: 1050px;
+    margin: auto;
+}
+
+footer a {
+    color: #a9c6ff;
+}
+
+footer h2 {
+    border-color: #53617a;
+    font-size: 1.2rem;
+}
+
+footer p {
+    font-size: 0.85rem;
+}
+
+@media (max-width: 600px) {
+    header {
+        padding: 45px 20px;
+    }
+
+    .panel {
+        padding: 20px 16px;
+    }
+
+    .diagram {
+        flex-direction: column;
+    }
+
+    .arrow {
+        transform: rotate(90deg);
+    }
+
+    .history-arrow {
+        transform: rotate(90deg);
+    }
+
+    .history-box {
+        min-width: 110px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <div class="header-inner">
+        <div class="eyebrow">PROGRAMMING FUNDAMENTALS</div>
+
+        <h1>コンパイラとは何か？</h1>
+
+        <p>
+            私たちが書いたプログラムは、どのようにして
+            コンピュータが実行できる形になるのでしょうか。
+            その仕組みと歴史を、順番に学んでいきましょう。
+        </p>
+
+        <div class="header-tags">
+            <span>コンパイル</span>
+            <span>プログラミング言語</span>
+            <span>コンピュータの歴史</span>
+            <span>ブートストラップ</span>
+        </div>
+    </div>
+</header>
+
+<nav>
+    <div class="nav-inner">
+        <a href="#intro">コンパイラとは</a>
+        <a href="#process">処理の流れ</a>
+        <a href="#history">歴史</a>
+        <a href="#bootstrap">自己コンパイル</a>
+        <a href="#summary">まとめ</a>
+    </div>
+</nav>
+
+<main class="container">
+
+<!-- 1. コンパイラとは -->
+
+<section class="panel" id="intro">
+
+    <h2><span class="number">01</span>コンパイラとは何か</h2>
+
+    <p class="lead">
+        <strong>コンパイラ（Compiler）</strong>とは、
+        あるプログラミング言語で書かれたプログラムを、
+        別の言語や形式に変換するプログラムのことです。
+    </p>
+
+    <p>
+        特に一般的なのは、人間が読み書きしやすい
+        高級言語で書かれたプログラムを、
+        コンピュータのCPUが実行できる機械語に変換することです。
+    </p>
+
+    <div class="diagram">
+
+        <div class="diagram-box">
+            <strong>C言語</strong>
+            <small>人間が書くプログラム</small>
+        </div>
+
+        <div class="arrow">→</div>
+
+        <div class="diagram-box highlight">
+            <strong>コンパイラ</strong>
+            <small>プログラムを変換する</small>
+        </div>
+
+        <div class="arrow">→</div>
+
+        <div class="diagram-box">
+            <strong>機械語</strong>
+            <small>CPUが実行する命令</small>
+        </div>
+
+    </div>
+
+    <h3>なぜコンパイラが必要なのか？</h3>
+
+    <p>
+        コンピュータのCPUは、基本的に機械語で記述された命令を
+        実行します。
+    </p>
+
+    <p>
+        機械語は、例えば次のようなビット列や命令で構成されています。
+    </p>
+
+    <div class="code">
+        10110000 01100001<br>
+        00000101 00000011
+    </div>
+
+    <p>
+        このような機械語を人間が直接書くのは非常に大変です。
+        そこで、人間が理解しやすいプログラミング言語を使い、
+        コンパイラによって機械語に変換するのです。
+    </p>
+
+    <h3>実際のプログラムを見てみよう</h3>
+
+    <p>例えば、C言語では次のように書けます。</p>
+
+    <div class="code">
+        <span class="keyword">#include</span> &lt;stdio.h&gt;<br><br>
+
+        <span class="keyword">int</span> main() {<br>
+        &nbsp;&nbsp;printf("Hello World!");<br>
+        &nbsp;&nbsp;<span class="keyword">return</span> 0;<br>
+        }
+    </div>
+
+    <p>
+        このプログラムをコンパイルすると、CPUが実行できる
+        命令を含む実行ファイルなどが生成されます。
+    </p>
+
+    <div class="note">
+        <strong>ポイント</strong><br>
+        コンパイラは、プログラムを実行するための仕組みの一つです。
+        プログラマーが書いたコードを、コンピュータが扱える形式に
+        変換してくれます。
+    </div>
+
+    <h3>インタプリタとの違い</h3>
+
+    <p>
+        プログラムを実行する方法には、コンパイラ方式のほかに
+        インタプリタ方式もあります。
+    </p>
+
+    <div class="diagram">
+
+        <div class="diagram-box">
+            <strong>コンパイラ方式</strong>
+            <small>事前に変換してから実行</small>
+        </div>
+
+        <div class="diagram-box">
+            <strong>インタプリタ方式</strong>
+            <small>実行時に解釈・処理</small>
+        </div>
+
+    </div>
+
+    <p>
+        ただし、実際のプログラミング言語では両者を組み合わせる
+        方式もあります。例えばJavaでは、ソースコードを
+        バイトコードに変換し、Java仮想マシン（JVM）が実行します。
+    </p>
+
+</section>
+
+
+<!-- 2. コンパイルの仕組み -->
+
+<section class="panel" id="process">
+
+    <h2><span class="number">02</span>コンパイラの内部では何が起きている？</h2>
+
+    <p>
+        コンパイラは、単に文字を機械語に置き換えているわけでは
+        ありません。
+        プログラムの構造や意味を分析し、段階的に変換しています。
+    </p>
+
+    <div class="steps">
+
+        <div class="step">
+            <div class="step-number">STEP 1</div>
+            <h3>字句解析</h3>
+            <p>文字列を意味のある最小単位（トークン）に分割します。</p>
+        </div>
+
+        <div class="step">
+            <div class="step-number">STEP 2</div>
+            <h3>構文解析</h3>
+            <p>トークンの並びが文法に従っているか調べます。</p>
+        </div>
+
+        <div class="step">
+            <div class="step-number">STEP 3</div>
+            <h3>意味解析</h3>
+            <p>変数の型や宣言など、プログラムの意味を確認します。</p>
+        </div>
+
+        <div class="step">
+            <div class="step-number">STEP 4</div>
+            <h3>中間コード生成</h3>
+            <p>プログラムを中間的な表現に変換します。</p>
+        </div>
+
+        <div class="step">
+            <div class="step-number">STEP 5</div>
+            <h3>最適化</h3>
+            <p>プログラムの意味を変えずに、効率を改善します。</p>
+        </div>
+
+        <div class="step">
+            <div class="step-number">STEP 6</div>
+            <h3>コード生成</h3>
+            <p>対象のCPUなどに合わせた命令を生成します。</p>
+        </div>
+
+    </div>
+
+    <h3>例：1 + 2 を処理する場合</h3>
+
+    <p>
+        次のような簡単な式を考えてみましょう。
+    </p>
+
+    <div class="code">
+        result = 1 + 2;
+    </div>
+
+    <div class="note">
+        <strong>① 字句解析</strong><br>
+        文字列を次のようなトークンに分割します。
+        <div class="code">
+            識別子(result)<br>
+            代入演算子(=)<br>
+            数値(1)<br>
+            加算演算子(+)<br>
+            数値(2)
+        </div>
+    </div>
+
+    <div class="note">
+        <strong>② 構文解析</strong><br>
+        トークンの並びを解析し、代入文と加算式の
+        構造を把握します。
+        <div class="code">
+            代入文<br>
+            ├── 左辺：result<br>
+            └── 右辺：加算式<br>
+            &nbsp;&nbsp;&nbsp;&nbsp;├── 1<br>
+            &nbsp;&nbsp;&nbsp;&nbsp;└── 2
+        </div>
+    </div>
+
+    <div class="note">
+        <strong>③ 意味解析</strong><br>
+        resultが宣言されているか、型が適切かなどを確認します。
+    </div>
+
+    <div class="note">
+        <strong>④ 中間コード生成・最適化</strong><br>
+        例えば、次のような中間表現を生成できます。
+        <div class="code">
+            t1 = 1 + 2<br>
+            result = t1
+        </div>
+        さらに、定数同士の計算を先に行うことで、
+        次のように簡略化できる場合があります。
+        <div class="code">
+            result = 3
+        </div>
+    </div>
+
+    <div class="note">
+        <strong>⑤ コード生成</strong><br>
+        最後に、対象のCPUに合わせた機械語やアセンブリ言語を
+        生成します。
+    </div>
+
+    <p class="small">
+        ※説明のために簡略化した例です。
+        実際のコンパイラでは、最適化や生成される命令は
+        言語・CPU・コンパイラの設定によって異なります。
+    </p>
+
+    <div class="warning">
+        <strong>補足：コンパイルとアセンブル・リンクは別の処理</strong><br>
+        C言語の一般的な開発では、プリプロセス、コンパイル、
+        アセンブル、リンクという段階を経て実行ファイルが作られます。
+        狭い意味でのコンパイルと、開発工程全体を区別しておきましょう。
+    </div>
+
+</section>
+
+
+<!-- 3. 歴史 -->
+
+<section class="panel" id="history">
+
+    <h2><span class="number">03</span>コンパイラの歴史</h2>
+
+    <p class="lead">
+        現在では当たり前のように使われているコンパイラですが、
+        最初から存在していたわけではありません。
+    </p>
+
+    <p>
+        コンピュータの歴史を振り返ると、
+        人間がコンピュータに命令を伝える方法は、
+        少しずつ進化してきました。
+    </p>
+
+    <div class="timeline">
+
+        <div class="timeline-item">
+            <span class="year">1940年代</span>
+            <h3>機械語によるプログラミング</h3>
+
+            <p>
+                初期のコンピュータでは、CPUが直接理解できる
+                機械語を使ってプログラムを作っていました。
+            </p>
+
+            <p>
+                命令を数値やビット列で記述する必要があり、
+                人間にとって非常に扱いにくいものでした。
+            </p>
+        </div>
+
+        <div class="timeline-item">
+            <span class="year">1940年代後半～1950年代</span>
+            <h3>アセンブリ言語とアセンブラ</h3>
+
+            <p>
+                機械語の命令を、人間が読みやすい記号で表す
+                アセンブリ言語が登場しました。
+            </p>
+
+            <div class="code">
+                MOV A, 10<br>
+                ADD A, 5
+            </div>
+
+            <p>
+                アセンブリ言語を機械語に変換するプログラムが
+                アセンブラです。
+            </p>
+        </div>
+
+        <div class="timeline-item">
+            <span class="year">1952年</span>
+            <h3>Grace HopperとA-0</h3>
+
+            <p>
+                Grace HopperらはUNIVAC向けにA-0システムを開発しました。
+                「Compiler」という言葉の歴史において重要な出来事です。
+            </p>
+
+            <p>
+                ただし、A-0は現在の一般的なコンパイラとは異なり、
+                主にライブラリに保存されたサブルーチンを集め、
+                プログラムを構成する仕組みに近いものでした。
+            </p>
+        </div>
+
+        <div class="timeline-item">
+            <span class="year">1952年</span>
+            <h3>初期の高級言語コンパイラ</h3>
+
+            <p>
+                Alick GlennieによるManchester Mark I向けの
+                Autocodeが登場しました。
+                数式に近い記述を機械語に変換する仕組みです。
+            </p>
+        </div>
+
+        <div class="timeline-item">
+            <span class="year">1957年</span>
+            <h3>FORTRANの登場</h3>
+
+            <p>
+                John BackusらのチームによってFORTRANの
+                コンパイラが開発されました。
+            </p>
+
+            <p>
+                数学的な式を使ってプログラムを記述できるようになり、
+                高級言語の実用性を大きく示しました。
+            </p>
+        </div>
+
+        <div class="timeline-item">
+            <span class="year">1960年代以降</span>
+            <h3>コンパイラ技術の発展</h3>
+
+            <p>
+                プログラミング言語が増えるにつれて、
+                字句解析・構文解析・最適化などの技術が発展しました。
+            </p>
+
+            <p>
+                そして、コンパイラ自身を高級言語で記述する
+                セルフホスティングという考え方も発展していきます。
+            </p>
+        </div>
+
+    </div>
+
+    <div class="note">
+        <strong>ここまでのポイント</strong><br>
+        コンパイラの歴史は、単にプログラムを機械語に変換する
+        技術の歴史だけではありません。
+        人間がより簡単にプログラムを書けるようにするための
+        工夫の歴史でもあります。
+    </div>
+
+</section>
+
+
+<!-- 4. セルフホスティング -->
+
+<section class="panel" id="bootstrap">
+
+    <h2><span class="number">04</span>コンパイラは何によって作られるのか？</h2>
+
+    <p class="lead">
+        ここで、少し不思議な疑問が生まれます。
+    </p>
+
+    <div class="warning">
+        <strong>コンパイラを作るためには、コンパイラが必要なのでは？</strong>
+        <br>
+        しかし、そのコンパイラを作るためにも、
+        さらに別のコンパイラが必要なのではないでしょうか？
+    </div>
+
+    <p>
+        現在の多くのコンパイラは、自分自身が実装されている
+        プログラミング言語で書かれています。
+    </p>
+
+    <p>
+        例えば、C言語で書かれたCコンパイラが存在します。
+        では、そのCコンパイラを作るときには、
+        何を使ってコンパイルしたのでしょうか。
+    </p>
+
+    <h3>まずは、最初のコンパイラを作る</h3>
+
+    <p>
+        最初から高級言語で書かれたコンパイラが存在する
+        必要はありません。
+    </p>
+
+    <p>
+        初期のコンパイラは、アセンブリ言語など、
+        すでに存在する低水準の仕組みを使って実装することができます。
+    </p>
+
+    <div class="history-diagram">
+
+        <div class="history-row">
+            <div class="history-box">
+                <strong>人間</strong>
+                <small>プログラムを記述</small>
+            </div>
+        </div>
+
+        <div class="history-arrow">↓</div>
+
+        <div class="history-row">
+            <div class="history-box">
+                <strong>アセンブリ言語</strong>
+                <small>コンパイラを実装</small>
+            </div>
+        </div>
+
+        <div class="history-arrow">↓</div>
+
+        <div class="history-row">
+            <div class="history-box main">
+                <strong>アセンブラ</strong>
+                <small>機械語に変換</small>
+            </div>
+        </div>
+
+        <div class="history-arrow">↓</div>
+
+        <div class="history-row">
+            <div class="history-box">
+                <strong>機械語</strong>
+                <small>実行可能なコンパイラ</small>
+            </div>
+        </div>
+
+    </div>
+
+    <p>
+        つまり、コンパイラを作るために、
+        必ずしも別の高級言語コンパイラが必要なわけではありません。
+    </p>
+
+    <h3>セルフホスティングとは？</h3>
+
+    <p>
+        <strong>セルフホスティング（Self-hosting）</strong>とは、
+        あるプログラミング言語の処理系やコンパイラを、
+        その言語自身で実装することです。
+    </p>
+
+    <p>
+        例えば、C言語で書かれたCコンパイラを考えてみましょう。
+    </p>
+
+    <div class="history-diagram">
+
+        <div class="history-row">
+            <div class="history-box">
+                <strong>C言語で書かれた</strong>
+                <small>コンパイラのソースコード</small>
+            </div>
+        </div>
+
+        <div class="history-arrow">↓</div>
+
+        <div class="history-row">
+            <div class="history-box main">
+                <strong>Cコンパイラ</strong>
+                <small>自分自身をコンパイル</small>
+            </div>
+        </div>
+
+        <div class="history-arrow">↓</div>
+
+        <div class="history-row">
+            <div class="history-box">
+                <strong>新しいCコンパイラ</strong>
+                <small>実行可能なプログラム</small>
+            </div>
+        </div>
+
+    </div>
+
+    <p>
+        このように、自分自身のソースコードをコンパイルして、
+        新しいコンパイラを生成できるようになります。
+    </p>
+
+    <p>
+        ただし、これは最初から可能だったわけではありません。
+        そのためには、最初のコンパイラを用意する必要があります。
+    </p>
+
+    <h3>ブートストラップとは？</h3>
+
+    <p>
+        <strong>ブートストラップ（Bootstrapping）</strong>とは、
+        最小限の仕組みから出発して、段階的により高機能な仕組みを
+        作り上げていくことです。
+    </p>
+
+    <p>
+        コンパイラの場合、例えば次のような手順で実現できます。
+    </p>
+
+    <div class="interactive">
+
+        <h3 style="margin-top:0;">コンパイラが完成するまでの流れ</h3>
+
+        <p>
+            ボタンを押して、コンパイラが自分自身を
+            コンパイルできるようになるまでの流れを確認しましょう。
+        </p>
+
+        <div id="bootContent">
+            <div class="boot-stage">STEP 0 / 4</div>
+            <h3>準備段階</h3>
+            <p>
+                まずは、アセンブリ言語などを使って
+                小さなコンパイラを作ることを考えます。
+            </p>
+            <p>
+                この段階では、まだコンパイラ自身を
+                コンパイルすることはできません。
+            </p>
+        </div>
+
+        <div style="margin-top:15px;">
+            <button id="bootPrev" class="secondary">← 戻る</button>
+            <button id="bootNext">次の段階へ →</button>
+            <button id="bootReset" class="secondary">最初から</button>
+        </div>
+
+    </div>
+
+    <h3>コンパイラの世代交代</h3>
+
+    <p>
+        ブートストラップの流れを、もう少し具体的に見てみましょう。
+    </p>
+
+    <div class="history-diagram">
+
+        <div class="history-row">
+            <div class="history-box">
+                <strong>コンパイラ A</strong>
+                <small>アセンブリ言語などで実装</small>
+            </div>
+        </div>
+
+        <div class="history-arrow">↓ AでBをコンパイル</div>
+
+        <div class="history-row">
+            <div class="history-box main">
+                <strong>コンパイラ B</strong>
+                <small>高級言語で実装</small>
+            </div>
+        </div>
+
+        <div class="history-arrow">↓ BでB自身をコンパイル</div>
+
+        <div class="history-row">
+            <div class="history-box">
+                <strong>新しいコンパイラ B</strong>
+                <small>自分自身を生成できる</small>
+            </div>
+        </div>
+
+    </div>
+
+    <p>
+        重要なのは、コンパイラBを最初に作る段階では、
+        コンパイラAという別の仕組みを利用していることです。
+    </p>
+
+    <p>
+        一度コンパイラBが動くようになれば、
+        その後はB自身を使って新しいBを生成できます。
+    </p>
+
+    <div class="note">
+        <strong>実際にはさまざまな方法がある</strong><br>
+        最初のコンパイラをアセンブリ言語で書く方法だけでなく、
+        既存の別言語のコンパイラを利用したり、
+        インタプリタを使って最初のコンパイラを動かしたりする方法もあります。
+    </div>
+
+    <h3>セルフホスティングの利点</h3>
+
+    <ul>
+        <li>コンパイラの開発に使用する言語を統一できる。</li>
+        <li>その言語の機能を利用してコンパイラを拡張できる。</li>
+        <li>コンパイラ自身をコンパイルすることで、開発環境を更新できる。</li>
+        <li>自分自身を扱うことで、言語やコンパイラへの理解が深まる。</li>
+    </ul>
+
+</section>
+
+
+<!-- 5. まとめ -->
+
+<section class="panel" id="summary">
+
+    <h2><span class="number">05</span>まとめ</h2>
+
+    <p>
+        今回学んだ内容を振り返ってみましょう。
+    </p>
+
+    <div class="steps">
+
+        <div class="step">
+            <h3>コンパイラ</h3>
+            <p>
+                プログラムを別の言語や形式に変換するプログラム。
+            </p>
+        </div>
+
+        <div class="step">
+            <h3>コンパイル</h3>
+            <p>
+                字句解析や構文解析などを経て、実行可能な形式を生成する処理。
+            </p>
+        </div>
+
+        <div class="step">
+            <h3>セルフホスティング</h3>
+            <p>
+                コンパイラなどを、その対象となる言語自身で実装すること。
+            </p>
+        </div>
+
+        <div class="step">
+            <h3>ブートストラップ</h3>
+            <p>
+                小さな仕組みから出発し、段階的に大きな仕組みを構築すること。
+            </p>
+        </div>
+
+    </div>
+
+    <div class="note">
+        <strong>最も重要なこと</strong><br>
+        現在のコンパイラは、最初から存在していたわけではありません。
+        アセンブリ言語などで作られた初期のコンパイラを土台に、
+        より高機能なコンパイラが作られ、
+        やがて自分自身をコンパイルできるようになりました。
+        <br><br>
+        このような仕組みを理解すると、
+        コンパイラというプログラム自体がどのように
+        成り立っているのかが見えてきます。
+    </div>
+
+</section>
+
+</main>
+
+
+<footer>
+    <div class="footer-inner">
+
+        <h2>参考資料</h2>
+
+        <p>
+            ・
+            <a href="https://www.sigbus.info/compilerbook" target="_blank" rel="noopener">
+                Cコンパイラを作ろう
+            </a>
+            <br>
+            ・
+            <a href="https://github.com/herprolog/Explanation-of-the-Knapsack-Problem" target="_blank" rel="noopener">
+                ナップサック問題の解説サイト（デザイン参考）
+            </a>
+            <br>
+            ・
+            <a href="https://www.cs.cmu.edu/afs/cs/academic/class/15411-f21/www/lec/01-overview.pdf" target="_blank" rel="noopener">
+                Carnegie Mellon University - Compiler Overview
+            </a>
+            <br>
+            ・
+            <a href="https://brendanjameslynskey.github.io/Compilers/01_History_of_Compilers/" target="_blank" rel="noopener">
+                A History of Compilers
+            </a>
+        </p>
+
+        <p>
+            ※本ページはコンパイラの基本的な仕組みと歴史を
+            初心者向けに解説する教材です。
+        </p>
+
+    </div>
+</footer>
+
+
+<script>
+
+// ブートストラップの段階的な説明
+
+const bootStages = [
+
+    {
+        title: "準備段階",
+        text: `
+            まずは、アセンブリ言語などを使って
+            小さなコンパイラAを作ります。<br><br>
+            コンパイラAは、まだ機能が限定された
+            小さなコンパイラです。
+        `
+    },
+
+    {
+        title: "コンパイラBのソースコードを作る",
+        text: `
+            次に、作りたい言語自身で、
+            より高機能なコンパイラBのソースコードを記述します。<br><br>
+            しかし、まだBを実行できる環境はありません。
+        `
+    },
+
+    {
+        title: "コンパイラAでBをコンパイルする",
+        text: `
+            ここで、最初に作ったコンパイラAを利用します。<br><br>
+            Aを使って、コンパイラBのソースコードを
+            実行可能なプログラムに変換します。<br><br>
+            これによって、最初のコンパイラBが完成します。
+        `
+    },
+
+    {
+        title: "コンパイラBで自分自身をコンパイルする",
+        text: `
+            完成したコンパイラBを使って、
+            コンパイラB自身のソースコードをコンパイルします。<br><br>
+            これによって、新しいコンパイラBを
+            自分自身で生成できるようになります。<br><br>
+            このようにして、セルフホスティングが実現します。
+        `
+    }
+
+];
+
+let bootIndex = 0;
+
+const bootContent = document.getElementById("bootContent");
+
+function showBootStage() {
+
+    const stage = bootStages[bootIndex];
+
+    bootContent.innerHTML = `
+        <div class="boot-stage">
+            STEP ${bootIndex + 1} / ${bootStages.length}
+        </div>
+        <h3>${stage.title}</h3>
+        <p>${stage.text}</p>
+    `;
+
+    document.getElementById("bootPrev").disabled =
+        bootIndex === 0;
+
+    document.getElementById("bootNext").disabled =
+        bootIndex === bootStages.length - 1;
+}
+
+document.getElementById("bootNext").addEventListener("click", () => {
+
+    if (bootIndex < bootStages.length - 1) {
+        bootIndex++;
+        showBootStage();
+    }
+
+});
+
+document.getElementById("bootPrev").addEventListener("click", () => {
+
+    if (bootIndex > 0) {
+        bootIndex--;
+        showBootStage();
+    }
+
+});
+
+document.getElementById("bootReset").addEventListener("click", () => {
+
+    bootIndex = 0;
+    showBootStage();
+
+});
+
+showBootStage();
+
+</script>
+
+</body>
+</html>
