@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="9ccの実際のソースコードを読みながら、Cコンパイラの内部処理と各ファイルの役割を学ぶ教材。">
+<title>9ccの内部を読み解く | コンパイラ学習</title>
+<style>
+:root{--primary:#3157a4;--dark:#203d79;--bg:#f4f6fa;--surface:#fff;--text:#273247;--muted:#68758a;--border:#e1e6ef;--code:#172235;--accent:#e9a23b}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:75px}body{margin:0;background:var(--bg);color:var(--text);font-family:"Noto Sans JP","Yu Gothic",Meiryo,sans-serif;line-height:1.9}a{color:var(--primary);text-decoration:none}a:hover{text-decoration:underline}
+header{background:linear-gradient(135deg,#203d79,#426fc0);color:white;padding:54px 20px}header>div,nav>div,main,footer>div{max-width:1050px;margin:auto}header h1{font-size:clamp(2rem,5vw,3.1rem);line-height:1.35;margin:12px 0}header p{max-width:780px;color:#e5edff}.eyebrow{font-size:.82rem;letter-spacing:.12em;opacity:.8}
+nav{position:sticky;top:0;z-index:10;background:#ffffffed;border-bottom:1px solid var(--border);overflow-x:auto}nav>div{display:flex;gap:5px;padding:9px 14px;white-space:nowrap}nav a{padding:6px 11px;border-radius:7px;font-size:.85rem;color:var(--text)}nav a:hover{background:#edf1fa;text-decoration:none}
+main{padding:28px 18px}.panel{background:var(--surface);border:1px solid var(--border);border-radius:13px;padding:clamp(20px,4vw,34px);margin-bottom:22px;box-shadow:0 3px 12px #24395a08}h2{font-size:1.55rem;border-bottom:2px solid var(--border);padding-bottom:10px;margin:0 0 20px}h2 .n{color:var(--primary);font-size:.9rem;margin-right:9px}h3{font-size:1.15rem;margin:28px 0 8px}p{margin:12px 0}.lead{font-size:1.06rem}.note,.warn{padding:14px 17px;border-radius:6px;margin:18px 0}.note{background:#edf3ff;border-left:4px solid var(--primary)}.warn{background:#fff5e7;border-left:4px solid var(--accent)}.muted{font-size:.86rem;color:var(--muted)}
+pre{background:var(--code);color:#e6edfa;border-radius:9px;padding:17px;overflow:auto;font: .88rem/1.75 Consolas,monospace;margin:13px 0}code{font-family:Consolas,monospace}.flow{display:flex;align-items:stretch;justify-content:center;flex-wrap:wrap;gap:9px;margin:22px 0}.flow div{background:#edf2ff;border:1px solid #cbd8f5;border-radius:9px;padding:13px;text-align:center;min-width:130px}.flow b{display:block;color:var(--dark)}.arrow{align-self:center;color:var(--primary);font-size:1.4rem;font-weight:bold}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}.item{border:1px solid var(--border);background:#fafbfe;border-radius:9px;padding:15px}.item h3{margin:0 0 6px;font-size:1.02rem}.tag{display:inline-block;background:#eaf0ff;color:var(--dark);padding:2px 8px;border-radius:20px;font-size:.78rem;margin:2px}
+table{border-collapse:collapse;width:100%;margin:15px 0;font-size:.92rem}th,td{border:1px solid var(--border);padding:10px;text-align:left;vertical-align:top}th{background:#f1f4fa}footer{background:#202d43;color:#dce5f4;padding:30px 20px;margin-top:35px}footer a{color:#a9c6ff}
+@media(max-width:600px){header{padding:40px 20px}.flow{flex-direction:column}.arrow{transform:rotate(90deg)}table{font-size:.82rem}th,td{padding:7px}}
+</style>
+</head>
+<body>
+<header><div>
+<div class="eyebrow">COMPILER IMPLEMENTATION GUIDE</div>
+<h1>9ccの内部を読み解く</h1>
+<p>自分で作ったコンパイラは、どのコードが、どの順番で動いているのか。9ccの実際のソースコードを題材に、入力されたC風プログラムがアセンブリになるまでを追いかけます。</p>
+</div></header>
+<nav><div>
+<a href="#goal">この教材の目的</a><a href="#overview">全体の流れ</a><a href="#files">ファイル構成</a><a href="#data">データ構造</a><a href="#trace">実行を追う</a><a href="#codegen">コード生成</a><a href="#types">型・配列・ポインタ</a><a href="#test">テスト</a><a href="#limits">対応範囲</a>
+</div></nav>
+<main>
+<section class="panel" id="goal">
+<h2><span class="n">01</span>この教材で目指すこと</h2>
+<p class="lead">9ccのコードを読み、「この関数が何を受け取り、何を作り、次の処理に何を渡すのか」を自分で説明できる状態を目指します。</p>
+<p>参考書の手順に沿って機能を追加していくと、個々のステップでは動いていても、完成形を見たときに全体のつながりが見えにくくなります。この教材では、完成した現在の9ccを一つのプログラムとして眺め、入口から出口まで追跡します。</p>
+<div class="note"><b>重要：</b>ここで説明するのは、2026年12月5日に確認した <a href="https://github.com/herprolog/9cc" target="_blank" rel="noopener">herprolog/9cc</a> の構成と実装です。一般的な大規模コンパイラの理想的な構成を説明しているわけではありません。実際の9ccでは、字句解析は main.c、構文解析と型処理は parse.c、アセンブリ生成は codegen.c に実装されています。</div>
+<p>学習の際は、説明を読むだけでなく、GitHubで同じファイルを開き、関数名を検索しながら読み進めてください。</p>
+</section>
+
+<section class="panel" id="overview">
+<h2><span class="n">02</span>9ccが動くまでの全体像</h2>
+<p>例えば、次のプログラムを9ccに渡すとします。</p>
+<pre>int main() {
+  int a;
+  a = 1 + 2;
+  return a;
+}</pre>
+<p>9ccは、この文字列を直接CPUに実行させるのではありません。まず文字列をトークンに分け、文法に従って構造化し、その構造をたどってアセンブリ命令を出力します。</p>
+<div class="flow">
+<div><b>入力文字列</b><small>argv[1]</small></div><span class="arrow">→</span>
+<div><b>字句解析</b><small>Tokenの列</small></div><span class="arrow">→</span>
+<div><b>構文解析</b><small>Node / AST</small></div><span class="arrow">→</span>
+<div><b>コード生成</b><small>x86-64アセンブリ</small></div>
+</div>
+<p>出力されたアセンブリは9cc自身が実行するものではありません。テストでは、そのアセンブリをシステムのCコンパイラ（cc）に渡して実行ファイルにし、最後に実行しています。</p>
+<div class="flow">
+<div><b>9cc</b><small>アセンブリを出力</small></div><span class="arrow">→</span><div><b>cc / assembler / linker</b><small>実行ファイルを作成</small></div><span class="arrow">→</span><div><b>実行ファイル</b><small>CPUが実行</small></div>
+</div>
+<div class="warn"><b>混同しやすい点：</b>9ccのコード生成が終わった時点では、通常はまだ実行ファイルではありません。9ccが出力したアセンブリを、外部のツールチェーンが機械語を含む実行ファイルに変換します。</div>
+</section>
+
+<section class="panel" id="files">
+<h2><span class="n">03</span>ファイルごとの役割</h2>
+<div class="grid">
+<div class="item"><h3><a href="https://github.com/herprolog/9cc/blob/main/main.c" target="_blank">main.c</a></h3><span class="tag">入口</span><span class="tag">字句解析</span><p>コマンドライン引数を受け取り、入力文字列を保存します。tokenize()でトークン列を作り、program()で構文解析を行い、最後にコード生成関数を呼び出します。</p></div>
+<div class="item"><h3><a href="https://github.com/herprolog/9cc/blob/main/parse.c" target="_blank">parse.c</a></h3><span class="tag">構文解析</span><span class="tag">型処理</span><p>トークン列を読み、式・文・関数・グローバル変数をNodeやFunctionなどの構造にします。演算子の優先順位、変数の探索、型、配列、ポインタの処理も担当します。</p></div>
+<div class="item"><h3><a href="https://github.com/herprolog/9cc/blob/main/codegen.c" target="_blank">codegen.c</a></h3><span class="tag">コード生成</span><p>構文解析で作られたNodeを再帰的にたどり、x86-64向けのアセンブリをprintf()で出力します。式の値はスタックに積む方式で扱います。</p></div>
+<div class="item"><h3><a href="https://github.com/herprolog/9cc/blob/main/9cc.h" target="_blank">9cc.h</a></h3><span class="tag">共通定義</span><p>Token、Node、Type、Functionなどの構造体や列挙型、ファイル間で共有する関数の宣言をまとめています。</p></div>
+<div class="item"><h3><a href="https://github.com/herprolog/9cc/blob/main/test.sh" target="_blank">test.sh</a></h3><span class="tag">動作確認</span><p>入力プログラムを9ccに渡し、アセンブリをccで実行ファイルにし、実行結果が期待値と一致するか確認します。エラーになるべき入力もテストします。</p></div>
+<div class="item"><h3><a href="https://github.com/herprolog/9cc/blob/main/Makefile" target="_blank">Makefile</a></h3><span class="tag">ビルド</span><p>各Cファイルをコンパイルしてオブジェクトファイルにし、リンクして9ccを作ります。testターゲットではtest.shを実行します。</p></div>
+</div>
+<h3>処理の呼び出し関係</h3>
+<pre>main()
+ ├─ tokenize()              // main.c：文字列 → Token列
+ ├─ program()                // parse.c：プログラム全体を解析
+ │   ├─ read_type()
+ │   ├─ stmt() / expr()
+ │   ├─ equality() / relational()
+ │   ├─ add() / mul() / unary() / postfix() / primary()
+ │   └─ Function / GlobalVar / Node を構築
+ ├─ gen_global_vars()        // codegen.c：グローバル変数領域
+ └─ gen_function()           // 関数ごとのアセンブリ
+     └─ gen()                // Nodeの種類に応じて命令を出力</pre>
+<p class="muted">実際の関数呼び出しは分岐や再帰によって増減します。上図は役割をつかむための概略です。</p>
+</section>
+
+<section class="panel" id="data">
+<h2><span class="n">04</span>処理の受け渡しに使うデータ構造</h2>
+<h3>Token：文字列を分割した一つ一つの部品</h3>
+<p>main.cのtokenize()が入力文字列を読み、Tokenを連結リストとして作ります。Tokenには種類(kind)、次のToken(next)、数値(val)、元の文字列の位置(str)、長さ(len)が入ります。</p>
+<pre>int a = 12;</pre>
+<p>概念的には次のような列になります。</p>
+<pre>TK_INT("int")
+  → TK_IDENT("a")
+  → TK_RESERVED("=")
+  → TK_NUM(12)
+  → TK_RESERVED(";")
+  → TK_EOF</pre>
+<p>空白は読み飛ばされます。==、!=、<=、>=のような2文字演算子は1つのトークンとして扱います。returnやif、while、int、char、sizeofなどは専用のTokenKindになります。</p>
+<h3>Node：プログラムの構造を表す木</h3>
+<p>parse.cはTokenを順番に消費し、Nodeを作ります。Nodeは式や文を表す構造体です。kindで種類を示し、lhs・rhsなどのポインタで子要素をつなぎます。</p>
+<pre>a = 1 + 2</pre>
+<p>この式は、概念的には次の木として表せます。</p>
+<pre>ND_ASSIGN
+├─ lhs: ND_LVAR("a")
+└─ rhs: ND_ADD
+   ├─ lhs: ND_NUM(1)
+   └─ rhs: ND_NUM(2)</pre>
+<p>この木を抽象構文木（AST）と呼びます。括弧や空白など、処理に不要な表記を取り除き、演算や文の関係を表したものです。Nodeには型情報tyもあり、コード生成時に値の大きさなどを判断できます。</p>
+<h3>Type：値の種類とサイズを判断する情報</h3>
+<p>TypeKindはTY_INT、TY_CHAR、TY_PTR、TY_ARRAYを持ちます。Type構造体のptr_toはポインタが指す型や配列の要素型を表し、array_sizeは配列の要素数を表します。type_size()は型に応じたバイト数を返します。</p>
+<h3>Function / GlobalVar：関数とグローバル変数</h3>
+<p>Functionには関数名、戻り値型、引数数、引数のスタック上の位置、関数本体のNode、必要なスタックサイズなどが保存されます。GlobalVarにはグローバル変数名と型が保存されます。これらは関数内のローカル変数とは別に管理されます。</p>
+</section>
+
+<section class="panel" id="trace">
+<h2><span class="n">05</span>実際の入力が処理される順番を追う</h2>
+<p>次のコードを例に、main()から出力までを追跡します。</p>
+<pre>int main() {
+  int a;
+  a = 1 + 2;
+  return a;
+}</pre>
+<h3>① main()が入力を受け取る</h3>
+<p>main.cのmain()は引数が1つであることを確認し、argv[1]をuser_inputに保存します。その後tokenize()を呼び出します。ここで行っているのは、まだ構文の意味を理解することではなく、文字をトークンに分けることです。</p>
+<h3>② tokenize()がToken列を作る</h3>
+<p>文字列を先頭から読み、空白なら読み飛ばし、数字ならTK_NUM、識別子ならTK_IDENT、予約語なら専用の種類を付けます。最後にはTK_EOFを追加します。tokenというグローバル変数は、現在解析中のTokenを指します。</p>
+<h3>③ program()が関数定義を解析する</h3>
+<p>parse.cのprogram()はEOFまで繰り返します。型をread_type()で読み、識別子を読みます。次が「(」なら関数定義と判断し、Functionを確保します。関数本体はstmt()で解析し、その結果をfn-&gt;bodyに保存します。</p>
+<h3>④ stmt()が文をNodeにする</h3>
+<p>関数本体の中では、int a;のような宣言や、a = 1 + 2;のような式文、return文などを解析します。ローカル変数はnew_lvar()で登録され、変数の型とスタック上のoffsetが決まります。return文はND_RETURN、代入はND_ASSIGN、加算はND_ADDなどのNodeになります。</p>
+<h3>⑤ 演算子の優先順位に従って式を解析する</h3>
+<p>式の解析はexpr()から複数の関数へ進みます。equality()、relational()、add()、mul()、unary()、postfix()、primary()という階層によって、比較・加減算・乗除算・単項演算・括弧や数値などを適切な順序で解釈します。</p>
+<div class="note"><b>なぜ関数を分ける？</b><br>例えば1 + 2 * 3を解析するとき、加算より乗算を先にまとめる必要があります。mul()をadd()より深い階層で呼び出すことで、演算子の優先順位を構文解析の構造そのもので表現しています。</div>
+<h3>⑥ main()に戻り、コード生成を始める</h3>
+<p>program()が終わると、main.cはアセンブリの先頭部分を出力します。続いてグローバル変数領域を出力し、functionsリストを先頭からたどってgen_function()を呼びます。</p>
+<h3>⑦ gen_function()が関数の実行環境を作る</h3>
+<p>codegen.cのgen_function()は関数ラベルを出力し、rbpを使ったスタックフレームを準備します。ローカル変数や引数の領域を確保し、引数レジスタの値をローカル変数の領域へ保存してから、関数本体のNodeをgen()に渡します。</p>
+<h3>⑧ gen()がNodeをアセンブリに変換する</h3>
+<p>gen()はNodeのkindを見て処理を分けます。ND_NUMなら数値をpushし、ND_LVARなら変数のアドレスを計算して値を読み込みます。ND_ASSIGNなら左辺のアドレスと右辺の値を求めてメモリに書き込みます。ND_RETURNなら戻り値をraxに置き、関数から戻る命令を出力します。</p>
+</section>
+
+<section class="panel" id="codegen">
+<h2><span class="n">06</span>コード生成の中心：スタックとレジスタ</h2>
+<p>9ccの式評価では、式の結果を一時的にCPUのスタックへpushし、演算するときにpopしてレジスタへ取り出します。codegen.cを読むときは、各Nodeの処理の最後にスタックがどうなっているかを意識してください。</p>
+<h3>数値：ND_NUM</h3>
+<pre>入力：42
+出力例：
+  push 42</pre>
+<p>数値をスタックに積みます。式の結果は原則としてスタックに1つ積まれた状態になる、という約束でgen()が作られています。</p>
+<h3>加算：ND_ADD</h3>
+<pre>入力：1 + 2
+概念的な出力：
+  push 1
+  push 2
+  pop rdi
+  pop rax
+  add rax, rdi
+  push rax</pre>
+<p>まず左側、次に右側を生成します。スタックは後入れ先出しなので、右側の値が先に取り出されrdiへ、左側がraxへ入ります。raxにrdiを加え、結果を再びスタックに積みます。</p>
+<div class="note"><b>追跡のコツ：</b>gen()の各分岐について、「呼び出す前に何が積まれているか」「popで何が取り出されるか」「戻るときに何が積まれているか」を紙に書くと、処理の意味が見えやすくなります。</div>
+<h3>変数の値と変数のアドレスは違う</h3>
+<p>ローカル変数のアドレスを求める処理はgen_lval()が担当します。ローカル変数ならrbpからoffset分だけ引いた位置を計算します。変数の値を読む処理では、そのアドレスを使ってメモリから値を読み込みます。</p>
+<p>この区別は代入、ポインタ、配列を理解するうえで重要です。代入の左辺で必要なのは値そのものではなく、書き込み先のアドレスです。</p>
+<h3>条件分岐・ループ</h3>
+<p>ND_IFでは条件を生成し、cmpで0と比較してjeなどで分岐します。ND_WHILEでは条件判定位置と終了ラベルを出力し、ループ本体の後から先頭へjmpします。ND_FORも初期化・条件・本体・更新の順にコードを生成し、ラベルで繰り返します。</p>
+<h3>関数呼び出し</h3>
+<p>ND_FUNCALLでは引数を生成し、x86-64 System V ABIで使われる先頭6個の整数・ポインタ引数用レジスタ（rdi、rsi、rdx、rcx、r8、r9）へ値を移します。その後call命令を出力します。呼び出し前にはスタックのアラインメントを調整し、呼び出し前のrspを退避・復元しています。</p>
+<div class="warn"><b>注意：</b>これは現在のcodegen.cが実装している範囲の説明です。引数が7個以上の関数呼び出しはエラーにしており、全てのABI機能を実装しているわけではありません。</div>
+</section>
+
+<section class="panel" id="types">
+<h2><span class="n">07</span>型・ポインタ・配列がどうつながるか</h2>
+<h3>intとchar</h3>
+<p>TypeがTY_INTなら4バイト、TY_CHARなら1バイトとして扱います。値を読み込む命令や代入命令も型に応じて変わります。intではDWORD PTR、charではBYTE PTRを使います。charの読み込みでは符号拡張を行う命令が使われます。</p>
+<h3>アドレス演算子と間接参照</h3>
+<pre>int x;
+int *p;
+x = 3;
+p = &amp;x;
+return *p;</pre>
+<p>&amp;xはxの値ではなく、xが置かれている場所のアドレスです。parse.cはND_ADDRを作り、codegen.cはgen_lval()を利用してそのアドレスを生成します。*pはそのアドレスが指す場所の値を読み込むND_DERFFとして表現されます。</p>
+<h3>ポインタ演算</h3>
+<p>int *pに対するp + 1は、アドレスを単純に1増やすのではなく、指している型のサイズ分だけ進めます。parse.cはポインタ型を確認し、codegen.cはtype_size()で要素サイズを求めて整数側を乗算してから加算します。intなら4バイト、charなら1バイト進みます。</p>
+<h3>配列と添字</h3>
+<p>配列型はTY_ARRAYと要素型・要素数で表現されます。配列名は多くの式の中で先頭要素へのポインタとして扱われるため、decay()が型変換を行います。a[i]は内部的に「配列先頭アドレス + i」の後、その場所を間接参照する形に変換されます。</p>
+<pre>a[1]  ≒  *(a + 1)</pre>
+<p>多次元配列では、要素型自体が配列型になります。例えばint a[2][3]では、外側の配列の要素型がint[3]です。そのため、行単位のサイズを使ったポインタ演算になります。</p>
+<h3>sizeof</h3>
+<p>sizeofは式を実行して値を得る演算ではなく、解析時に式の型を調べてサイズを数値Nodeに置き換えます。したがってsizeof(x=3)のような式でも、sizeofの評価のために代入が実行されるわけではありません。</p>
+<h3>グローバル変数</h3>
+<p>グローバル変数はGlobalVarリストで管理されます。gen_global_vars()が.bss領域にラベルと必要サイズを出力し、gen_lval()はrip相対アドレス指定でグローバル変数のアドレスを生成します。</p>
+</section>
+
+<section class="panel" id="test">
+<h2><span class="n">08</span>test.shは何を確認しているのか</h2>
+<p>test.shのassert()は、次の一連の工程を自動化しています。</p>
+<pre>./9cc "int main(){return 3;}" > tmp.s
+cc -o tmp tmp.s
+./tmp
+# 終了ステータスが3か確認</pre>
+<div class="flow">
+<div><b>ソースコード</b><small>テスト入力</small></div><span class="arrow">→</span><div><b>9cc</b><small>tmp.sを生成</small></div><span class="arrow">→</span><div><b>cc</b><small>tmpを生成</small></div><span class="arrow">→</span><div><b>実行・比較</b><small>期待値と照合</small></div>
+</div>
+<p>テストには算術演算、if、while、for、関数呼び出し、ポインタ、sizeof、配列、グローバル変数、charなどが含まれます。また、未定義変数や不正なポインタ参照など、コンパイル時にエラーになるべき入力も確認しています。</p>
+<p>テストが成功することは重要ですが、全てのC言語プログラムが正しくコンパイルできることを意味しません。テストに含まれていない構文や境界条件は別途確認する必要があります。</p>
+</section>
+
+<section class="panel" id="limits">
+<h2><span class="n">09</span>現在の9ccが対応している範囲と、未対応の範囲</h2>
+<p>教材を読む際は「Cコンパイラ」と「C言語の全機能を実装したコンパイラ」を同じものとして考えないことが大切です。現在の9ccは、C言語の一部を実装した学習用コンパイラです。</p>
+<h3>ソースコードとテストから確認できる主な対応機能</h3>
+<ul>
+<li>int / char、ポインタ型、配列型</li>
+<li>整数リテラル、ローカル変数、グローバル変数</li>
+<li>加減乗除、比較演算、単項演算、sizeof</li>
+<li>アドレス取得、間接参照、ポインタ演算、配列添字</li>
+<li>return、if / else、while、for、ブロック</li>
+<li>関数定義、引数、関数呼び出し</li>
+</ul>
+<h3>現在のコードから確認できる制約・未実装項目</h3>
+<ul>
+<li>文字列リテラルや文字定数の字句解析は確認できません。</li>
+<li>構造体、共用体、浮動小数点型、typedef、enumなどは実装されていません。</li>
+<li>break、continue、switch、do-whileなどの制御構文は実装されていません。</li>
+<li>グローバル変数の初期化式やローカル変数の初期化子は、一般的なCの形式では未対応です。</li>
+<li>関数の引数は最大6個に制限されています。</li>
+<li>最適化パスや独立した中間表現（IR）は設けられていません。</li>
+</ul>
+<div class="warn">この一覧は現在確認できた実装・テストに基づく学習上の整理です。C言語の規格適合性を網羅的に検証した結果ではありません。未対応項目を追加するときは、まず文法・型・Node・コード生成・テストのどこに変更が必要かを考えましょう。</div>
+<h3>一般的なコンパイラの説明との違い</h3>
+<p>一般的なコンパイラの説明では、意味解析、中間コード生成、最適化などを独立した工程として紹介することがあります。しかし現在の9ccでは、構文解析中に型の確認やNodeへの型付けを行い、そのNodeを直接アセンブリへ変換しています。独立した中間コードや最適化工程が必ず存在するわけではありません。</p>
+</section>
+
+<section class="panel" id="reading">
+<h2><span class="n">10</span>自分でソースコードを読むときの順番</h2>
+<ol>
+<li><b>main.cのmain()</b>を読み、全体の入口と関数呼び出し順を確認する。</li>
+<li><b>main.cのtokenize()</b>を読み、文字列がTokenになる規則を確認する。</li>
+<li><b>9cc.h</b>でToken、Node、Type、Functionの構造を確認する。</li>
+<li><b>parse.cのprogram()とstmt()</b>を読み、関数や文がどうNodeになるか確認する。</li>
+<li><b>parse.cのexpr()からprimary()</b>を追い、式の優先順位と再帰呼び出しを理解する。</li>
+<li><b>codegen.cのgen_function()とgen()</b>を読み、Nodeが命令に変わる様子を確認する。</li>
+<li><b>test.sh</b>から小さなテストを一つ選び、入力・Node・出力アセンブリ・実行結果を対応づける。</li>
+</ol>
+<div class="note"><b>おすすめの演習：</b>まず <code>int main(){return 1+2;}</code> を追い、次にローカル変数、if文、関数呼び出し、ポインタ、配列の順に複雑にしていきましょう。機能を一つずつ増やすと、どの処理が新しく必要になったのか把握しやすくなります。</div>
+</section>
+
+<section class="panel">
+<h2>参考資料・ソースコード</h2>
+<ul>
+<li><a href="https://github.com/herprolog/9cc" target="_blank" rel="noopener">学習中の9ccリポジトリ</a></li>
+<li><a href="https://github.com/herprolog/Compiler-basic-study" target="_blank" rel="noopener">コンパイラ基礎学習資料</a></li>
+<li><a href="https://www.sigbus.info/compilerbook" target="_blank" rel="noopener">低レイヤを知りたい人のためのCコンパイラ作成入門</a></li>
+</ul>
+<p class="muted">本教材は参考資料の内容をそのまま転載するものではなく、9ccのソースコードを題材に処理のつながりを説明する独自の学習資料です。ソースコードの変更に合わせて説明も更新してください。</p>
+</section>
+</main>
+<footer><div><p>コンパイラ基礎学習｜9ccの内部を読み解く</p><p><a href="index.html">コンパイラとは何か？（基礎教材）へ戻る</a></p></div></footer>
+</body>
+</html>
